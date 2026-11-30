@@ -78,12 +78,14 @@ function App() {
   const [baseGames, setBaseGames] = useState<Game[]>([]);
   const [localGames, setLocalGames] = useState<Game[]>(() => readLocalGames());
   const [deletedGameIds, setDeletedGameIds] = useState<string[]>(() => readDeletedGameIds());
-  const [activeStatus, setActiveStatus] = useState<GameStatus | "all">("all");
-  const [query, setQuery] = useState("");
-  const [platform, setPlatform] = useState("all");
+  const [activeStatus, setActiveStatus] = useState<GameStatus | "all">(
+    readStatusFilter,
+  );
+  const [query, setQuery] = useState(() => readUrlFilter("q", ""));
+  const [platform, setPlatform] = useState(() => readUrlFilter("support", "all"));
   const [collectionFilter, setCollectionFilter] = useState<
     CollectionStatus | "all"
-  >("all");
+  >(readCollectionFilter);
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -139,6 +141,19 @@ function App() {
   useEffect(() => {
     localStorage.setItem(DELETED_GAMES_KEY, JSON.stringify(deletedGameIds));
   }, [deletedGameIds]);
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    updateUrlFilter(url, "status", activeStatus, "all");
+    updateUrlFilter(url, "support", platform, "all");
+    updateUrlFilter(url, "collection", collectionFilter, "all");
+    updateUrlFilter(url, "q", query.trim(), "");
+    window.history.replaceState(
+      window.history.state,
+      "",
+      `${url.pathname}${url.search}${url.hash}`,
+    );
+  }, [activeStatus, collectionFilter, platform, query]);
 
   const games = useMemo(() => {
     if (isSupabaseConfigured) {
@@ -1445,6 +1460,38 @@ function slugify(value: string) {
 
 function getCurrentRoute() {
   return window.location.hash.replace("#/", "") === "admin" ? "admin" : "public";
+}
+
+function readUrlFilter(name: string, fallback: string) {
+  return new URLSearchParams(window.location.search).get(name)?.trim() || fallback;
+}
+
+function readStatusFilter(): GameStatus | "all" {
+  const status = readUrlFilter("status", "all");
+  return status === "todo" || status === "playing" || status === "done"
+    ? status
+    : "all";
+}
+
+function readCollectionFilter(): CollectionStatus | "all" {
+  const status = readUrlFilter("collection", "all");
+  return status === "none" || status === "wanted" || status === "owned"
+    ? status
+    : "all";
+}
+
+function updateUrlFilter(
+  url: URL,
+  name: string,
+  value: string,
+  defaultValue: string,
+) {
+  if (!value || value === defaultValue) {
+    url.searchParams.delete(name);
+    return;
+  }
+
+  url.searchParams.set(name, value);
 }
 
 createRoot(document.getElementById("root")!).render(
