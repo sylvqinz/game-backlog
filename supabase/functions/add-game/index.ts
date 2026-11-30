@@ -7,6 +7,8 @@ type AddGamePayload = {
   platforms?: string[];
   status?: "todo" | "playing" | "done";
   completedOnce?: boolean;
+  previewOnly?: boolean;
+  cover?: string;
 };
 
 const fallbackCover =
@@ -73,6 +75,22 @@ Deno.serve(async (request) => {
   }
 
   const rawgGame = await findRawgGame(title, rawgApiKey);
+
+  if (payload.previewOnly) {
+    return json({
+      preview: rawgGame
+        ? {
+            title: rawgGame.title,
+            rawgUrl: `https://rawg.io/games/${rawgGame.slug}`,
+            images: rawgGame.images,
+          }
+        : null,
+    }, 200, corsHeaders);
+  }
+
+  const selectedCover = rawgGame?.images.includes(payload.cover || "")
+    ? payload.cover
+    : rawgGame?.background_image;
   const game = {
     id: `${slugify(rawgGame?.slug || title)}-${Date.now()}`,
     title,
@@ -86,7 +104,7 @@ Deno.serve(async (request) => {
     personal_note: rawgGame
       ? "Ajouté depuis l'app et enrichi avec RAWG."
       : "Ajouté depuis l'app. Aucun résultat RAWG trouvé.",
-    cover: rawgGame?.background_image || fallbackCover,
+    cover: selectedCover || fallbackCover,
     description:
       rawgGame?.description ||
       "Jeu ajouté manuellement, sans description disponible pour le moment.",
@@ -129,16 +147,35 @@ async function findRawgGame(title: string, apiKey: string) {
   const detailUrl = new URL(`https://api.rawg.io/api/games/${match.id}`);
   detailUrl.searchParams.set("key", apiKey);
 
-  const detailResponse = await fetch(detailUrl);
+  const screenshotsUrl = new URL(
+    `https://api.rawg.io/api/games/${match.id}/screenshots`,
+  );
+  screenshotsUrl.searchParams.set("key", apiKey);
+  screenshotsUrl.searchParams.set("page_size", "8");
+
+  const [detailResponse, screenshotsResponse] = await Promise.all([
+    fetch(detailUrl),
+    fetch(screenshotsUrl),
+  ]);
   if (!detailResponse.ok) {
     throw new Error(`RAWG details failed: ${detailResponse.status}`);
   }
 
   const details = await detailResponse.json();
+  const screenshots = screenshotsResponse.ok
+    ? (await screenshotsResponse.json()).results || []
+    : [];
+  const images = Array.from(new Set([
+    details.background_image,
+    details.background_image_additional,
+    ...screenshots.map((screenshot: { image?: string }) => screenshot.image),
+  ].filter(Boolean))) as string[];
 
   return {
+    title: details.name || match.name || title,
     slug: details.slug,
     background_image: details.background_image,
+    images,
     description: stripHtml(details.description_raw || details.description),
     released: details.released,
     genres: details.genres?.map((genre: { name: string }) => genre.name) || [],

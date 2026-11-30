@@ -51,6 +51,12 @@ const deviceAliases: Record<string, string> = {
   RP6: "Retroid Pocket 6",
 };
 
+type RawgPreview = {
+  title: string;
+  rawgUrl: string;
+  images: string[];
+};
+
 function App() {
   const [route, setRoute] = useState(() => getCurrentRoute());
   const [baseGames, setBaseGames] = useState<Game[]>([]);
@@ -224,14 +230,20 @@ function App() {
       setStatusMessage("Recherche RAWG en cours...");
 
       const { data, error } = await supabase.functions.invoke("add-game", {
-        body: { title, support, platforms: gameDevices, status, completedOnce: nextCompletedOnce },
+        body: {
+          title,
+          support,
+          platforms: gameDevices,
+          status,
+          completedOnce: nextCompletedOnce,
+        },
       });
 
       setIsMutating(false);
 
       if (error) {
         setStatusMessage(error.message);
-        return;
+        return false;
       }
 
       const addedGame = {
@@ -250,14 +262,14 @@ function App() {
 
       if (syncError) {
         setStatusMessage(syncError.message);
-        return;
+        return false;
       }
 
       setBaseGames((currentGames) => [addedGame, ...currentGames]);
       setActiveStatus(nextActiveStatus);
       setPlatform(gameDevices[0] || "all");
       setStatusMessage("Jeu ajouté et enrichi.");
-      return;
+      return true;
     }
 
     const game: Game = {
@@ -282,6 +294,33 @@ function App() {
     setLocalGames((currentGames) => [game, ...currentGames]);
     setActiveStatus(nextActiveStatus);
     setPlatform(gameDevices[0] || "all");
+    return true;
+  }
+
+  async function findRawgCovers(title: string) {
+    if (!supabase) {
+      return null;
+    }
+
+    setIsMutating(true);
+    setStatusMessage("Recherche des images RAWG...");
+    const { data, error } = await supabase.functions.invoke("add-game", {
+      body: { title, previewOnly: true },
+    });
+    setIsMutating(false);
+
+    if (error) {
+      setStatusMessage(error.message);
+      return null;
+    }
+
+    const preview = (data.preview || null) as RawgPreview | null;
+    setStatusMessage(
+      preview
+        ? `${preview.images.length} image(s) RAWG trouvée(s) pour ${preview.title}.`
+        : "Aucun résultat RAWG trouvé. Le jeu peut quand même être ajouté.",
+    );
+    return preview;
   }
 
   async function updateGame(updatedGame: Game) {
@@ -301,7 +340,9 @@ function App() {
       setBaseGames((currentGames) =>
         currentGames.map((game) => (game.id === updatedGame.id ? updatedGame : game)),
       );
-      setSelectedGame(updatedGame);
+      setSelectedGame((currentGame) =>
+        currentGame?.id === updatedGame.id ? updatedGame : currentGame,
+      );
       setStatusMessage("Jeu mis à jour.");
       return;
     }
@@ -312,7 +353,9 @@ function App() {
     setBaseGames((currentGames) =>
       currentGames.map((game) => (game.id === updatedGame.id ? updatedGame : game)),
     );
-    setSelectedGame(updatedGame);
+    setSelectedGame((currentGame) =>
+      currentGame?.id === updatedGame.id ? updatedGame : currentGame,
+    );
   }
 
   function exportGames() {
@@ -396,7 +439,7 @@ function App() {
         <div className="stats" aria-label="Statistiques du backlog">
           <Stat icon={Gamepad2} label="Total" value={stats.total} />
           <Stat icon={CircleDashed} label="À faire" value={stats.todo} />
-          <Stat icon={Trophy} label="Terminé" value={stats.done} />
+          <Stat icon={CheckCircle2} label="Terminé" value={stats.done} />
           <Stat icon={Clock3} label="En cours" value={stats.playing} />
         </div>
       </section>
@@ -501,6 +544,7 @@ function App() {
           canEdit={canManageGames}
           onClose={() => setSelectedGame(null)}
           onDelete={() => deleteGame(selectedGame)}
+          onFindCovers={findRawgCovers}
           onSave={updateGame}
         />
       ) : null}
@@ -601,7 +645,7 @@ function AddGameForm({
     platforms: string[],
     status: GameStatus,
     completedOnce: boolean,
-  ) => Promise<void>;
+  ) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState("");
   const [support, setSupport] = useState("");
@@ -610,7 +654,7 @@ function AddGameForm({
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const isCompletedOnceChecked = status === "done" || completedOnce;
 
-  function submitForm(event: FormEvent<HTMLFormElement>) {
+  async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
 
     const trimmedTitle = title.trim();
@@ -620,10 +664,19 @@ function AddGameForm({
       return;
     }
 
-    void onAdd(trimmedTitle, support, platforms, status, isCompletedOnceChecked);
-    setTitle("");
-    setStatus("todo");
-    setCompletedOnce(false);
+    const wasAdded = await onAdd(
+      trimmedTitle,
+      support,
+      platforms,
+      status,
+      isCompletedOnceChecked,
+    );
+
+    if (wasAdded) {
+      setTitle("");
+      setStatus("todo");
+      setCompletedOnce(false);
+    }
   }
 
   return (
@@ -700,6 +753,38 @@ function AddGameForm({
   );
 }
 
+function CoverPicker({
+  images,
+  selectedImage,
+  onSelect,
+}: {
+  images: string[];
+  selectedImage: string;
+  onSelect: (image: string) => void;
+}) {
+  return (
+    <div
+      className="cover-picker"
+      role="radiogroup"
+      aria-label="Choix de l’image"
+    >
+      {images.map((image, index) => (
+        <button
+          key={image}
+          className={selectedImage === image ? "selected" : ""}
+          type="button"
+          role="radio"
+          aria-checked={selectedImage === image}
+          onClick={() => onSelect(image)}
+        >
+          <img src={image} alt={`Proposition ${index + 1}`} loading="lazy" />
+          <span>{index === 0 ? "Image principale" : `Image ${index + 1}`}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function GameCard({
   game,
   canDelete,
@@ -728,18 +813,20 @@ function GameCard({
       ) : null}
       <button className="cover-button" type="button" onClick={onSelect}>
         <img src={game.cover} alt="" loading="lazy" />
-        <span className={`status-pill ${game.status}`}>
-          <StatusIcon size={15} aria-hidden="true" />
-          {statusLabel}
-        </span>
-        {hasBeenCompleted(game) ? (
-          <span className="completion-trophy">
-            <Trophy size={17} aria-label="Terminé" />
-          </span>
-        ) : null}
       </button>
       <div className="game-card-body">
         <div>
+          <div className="game-card-status-row">
+            <span className={`status-pill ${game.status}`}>
+              <StatusIcon size={15} aria-hidden="true" />
+              {statusLabel}
+            </span>
+            {game.status === "todo" && hasBeenCompleted(game) ? (
+              <span className="completion-trophy">
+                <CheckCircle2 size={18} aria-label="Déjà terminé" />
+              </span>
+            ) : null}
+          </div>
           <h2>{game.title}</h2>
           <p>{game.description}</p>
         </div>
@@ -758,6 +845,7 @@ function GameDialog({
   canEdit,
   onClose,
   onDelete,
+  onFindCovers,
   onSave,
 }: {
   game: Game;
@@ -765,6 +853,7 @@ function GameDialog({
   canEdit: boolean;
   onClose: () => void;
   onDelete: () => void;
+  onFindCovers: (title: string) => Promise<RawgPreview | null>;
   onSave: (game: Game) => Promise<void>;
 }) {
   const StatusIcon = statusIcons[game.status];
@@ -774,10 +863,20 @@ function GameDialog({
     platforms: getGameDevices(game),
     support: getGameSupport(game),
   }));
+  const [coverPreview, setCoverPreview] = useState<RawgPreview | null>(null);
+  const [isSearchingCovers, setIsSearchingCovers] = useState(false);
 
   useEffect(() => {
     setDraft({ ...game, platforms: getGameDevices(game), support: getGameSupport(game) });
+    setCoverPreview(null);
   }, [game]);
+
+  async function searchCovers() {
+    setIsSearchingCovers(true);
+    const nextPreview = await onFindCovers(draft.title);
+    setCoverPreview(nextPreview);
+    setIsSearchingCovers(false);
+  }
 
   function saveChanges(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -805,7 +904,7 @@ function GameDialog({
         <button className="icon-button close-button" type="button" onClick={onClose}>
           <XCircle size={22} aria-label="Fermer" />
         </button>
-        <img className="dialog-cover" src={game.cover} alt="" />
+        <img className="dialog-cover" src={canEdit ? draft.cover : game.cover} alt="" />
         <div className="dialog-content">
           <span className={`status-pill ${game.status}`}>
             <StatusIcon size={15} aria-hidden="true" />
@@ -892,6 +991,33 @@ function GameDialog({
                   }
                 />
               </label>
+              <div className="edit-cover-field">
+                <label>
+                  <span>Image</span>
+                  <input
+                    type="url"
+                    value={draft.cover}
+                    onChange={(event) => setDraft({ ...draft, cover: event.target.value })}
+                    placeholder="https://..."
+                  />
+                </label>
+                <button
+                  className="find-cover-button"
+                  type="button"
+                  disabled={isSearchingCovers}
+                  onClick={() => void searchCovers()}
+                >
+                  <Search size={16} aria-hidden="true" />
+                  {isSearchingCovers ? "Recherche..." : "Images RAWG"}
+                </button>
+              </div>
+              {coverPreview?.images.length ? (
+                <CoverPicker
+                  images={coverPreview.images}
+                  selectedImage={draft.cover}
+                  onSelect={(cover) => setDraft({ ...draft, cover })}
+                />
+              ) : null}
               <button className="save-dialog-button" type="submit">
                 <Save size={18} aria-hidden="true" />
                 Enregistrer
@@ -1097,6 +1223,7 @@ function toGameUpdateRow(game: Game) {
     platform: devices[0] || support || "Non défini",
     platforms: devices,
     personal_note: game.personalNote,
+    cover: game.cover,
   };
 }
 

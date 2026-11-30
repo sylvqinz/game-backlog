@@ -411,6 +411,46 @@ h1 {
   opacity: 0.62;
 }
 
+.cover-picker {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(145px, 1fr));
+  gap: 10px;
+}
+
+.cover-picker button {
+  position: relative;
+  display: block;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+  color: var(--ink);
+  background: var(--panel);
+  border: 3px solid var(--line);
+  box-shadow: 3px 3px 0 var(--shadow);
+  white-space: normal;
+}
+
+.cover-picker button.selected {
+  border-color: var(--cyan);
+  box-shadow: 4px 4px 0 var(--cyan);
+}
+
+.cover-picker img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  object-fit: cover;
+}
+
+.cover-picker span {
+  display: block;
+  padding: 6px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+}
+
 .platform-picker {
   display: grid;
   grid-column: 1 / 5;
@@ -552,6 +592,8 @@ h1 {
 
 .game-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   min-height: 450px;
   background: var(--panel);
@@ -626,25 +668,13 @@ h1 {
   text-transform: uppercase;
 }
 
-.cover-button .status-pill {
-  position: absolute;
-  left: 12px;
-  bottom: 12px;
-}
-
-.cover-button .completion-trophy {
-  position: absolute;
-  right: 12px;
-  bottom: 12px;
-}
-
 .completion-trophy {
   display: inline-grid;
   place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   color: #10110d;
-  background: var(--line-bright);
+  background: var(--green);
   border: 2px solid #10110d;
   border-radius: 0;
   box-shadow: 3px 3px 0 var(--shadow);
@@ -683,10 +713,18 @@ h1 {
 
 .game-card-body {
   display: flex;
+  flex: 1;
   flex-direction: column;
   justify-content: space-between;
   min-height: 230px;
   padding: 16px;
+}
+
+.game-card-status-row {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 14px;
 }
 
 .game-card h2 {
@@ -882,6 +920,32 @@ h1 {
 
 .note-field {
   margin-top: 14px;
+}
+
+.edit-cover-field {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  align-items: end;
+  margin-top: 14px;
+}
+
+.edit-form .find-cover-button {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 34px;
+  padding: 0 10px;
+  color: #10110d;
+  background: var(--line-bright);
+  border: 2px solid #10110d;
+  font-weight: 800;
+  box-shadow: 3px 3px 0 var(--shadow);
+}
+
+.edit-form > .cover-picker {
+  margin-top: 10px;
 }
 
 .completed-toggle {
