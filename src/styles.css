@@ -97,7 +97,7 @@ button:active {
 }
 
 .app-shell {
-  width: min(1180px, calc(100% - 32px));
+  width: min(1320px, calc(100% - 24px));
   margin: 0 auto;
   padding: 26px 0 28px;
 }
@@ -506,7 +506,8 @@ h1 {
 
 .controls {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) auto minmax(170px, 210px);
+  grid-template-columns:
+    minmax(230px, 1fr) auto auto auto;
   gap: 14px;
   align-items: stretch;
   margin: 24px 0;
@@ -552,7 +553,7 @@ h1 {
 }
 
 .select-field select {
-  width: 100%;
+  max-width: 100%;
   border: 0;
   outline: 0;
   background: transparent;
@@ -586,7 +587,7 @@ h1 {
 
 .game-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(245px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 22px;
 }
 
@@ -727,6 +728,11 @@ h1 {
   margin-bottom: 14px;
 }
 
+.game-card-status-icons {
+  display: flex;
+  gap: 8px;
+}
+
 .game-card h2 {
   color: var(--ink);
   font-size: 1.18rem;
@@ -763,6 +769,28 @@ h1 {
   border-radius: 0;
   font-size: 0.78rem;
   font-weight: 700;
+}
+
+.collection-tag {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 2px solid #10110d;
+  box-shadow: 3px 3px 0 var(--shadow);
+  text-decoration: none;
+}
+
+.collection-tag.wanted {
+  color: #10110d;
+  background: var(--line-bright);
+  cursor: pointer;
+}
+
+.collection-tag.owned {
+  color: #10110d;
+  background: var(--green);
 }
 
 .dialog-backdrop {
@@ -971,6 +999,11 @@ h1 {
   accent-color: var(--line-bright);
 }
 
+.collection-field {
+  max-width: 220px;
+  margin-top: 12px;
+}
+
 .save-dialog-button {
   display: inline-flex;
   gap: 8px;
@@ -1091,6 +1124,21 @@ code {
   border: 0;
 }
 
+@media (max-width: 1150px) {
+  .controls {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .search-field,
+  .status-tabs {
+    grid-column: 1 / -1;
+  }
+
+  .game-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 @media (max-width: 920px) {
   .hero,
   .admin-session,
@@ -1119,6 +1167,12 @@ code {
   .add-form > button {
     grid-column: auto;
     grid-row: auto;
+  }
+}
+
+@media (max-width: 760px) {
+  .game-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
@@ -1162,5 +1216,11 @@ code {
 
   .dialog-content {
     padding: 24px 18px;
+  }
+}
+
+@media (max-width: 480px) {
+  .game-grid {
+    grid-template-columns: 1fr;
   }
 }

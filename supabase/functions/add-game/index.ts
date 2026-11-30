@@ -7,6 +7,7 @@ type AddGamePayload = {
   platforms?: string[];
   status?: "todo" | "playing" | "done";
   completedOnce?: boolean;
+  collectionStatus?: "none" | "wanted" | "owned";
   previewOnly?: boolean;
   cover?: string;
 };
@@ -96,6 +97,7 @@ Deno.serve(async (request) => {
     title,
     status,
     completed_once: completedOnce,
+    collection_status: normalizeCollectionStatus(payload.collectionStatus),
     support,
     platform,
     platforms,
@@ -190,7 +192,7 @@ function getCorsHeaders(request: Request) {
     .split(",")
     .map((allowedOrigin) => allowedOrigin.trim())
     .filter(Boolean);
-  const responseOrigin = origin && allowedOrigins.includes(origin)
+  const responseOrigin = origin && (allowedOrigins.includes(origin) || isLocalOrigin(origin))
     ? origin
     : allowedOrigins[0] || defaultAllowedOrigin;
 
@@ -200,6 +202,15 @@ function getCorsHeaders(request: Request) {
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
+}
+
+function isLocalOrigin(origin: string) {
+  try {
+    const hostname = new URL(origin).hostname;
+    return hostname === "localhost" || hostname === "127.0.0.1";
+  } catch {
+    return false;
+  }
 }
 
 function json(body: unknown, status: number, corsHeaders: Record<string, string>) {
@@ -230,6 +241,10 @@ function slugify(value: string) {
 
 function normalizeStatus(status?: AddGamePayload["status"]) {
   return status === "playing" || status === "done" ? status : "todo";
+}
+
+function normalizeCollectionStatus(status?: AddGamePayload["collectionStatus"]) {
+  return status === "wanted" || status === "owned" ? status : "none";
 }
 
 function normalizePlatforms(platforms?: string[], legacyPlatform?: string) {

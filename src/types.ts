@@ -3,12 +3,14 @@ export type GameStatus =
   | "playing"
   | "done";
 export type GamePriority = "low" | "medium" | "high";
+export type CollectionStatus = "none" | "wanted" | "owned";
 
 export type Game = {
   id: string;
   title: string;
   status: GameStatus;
   completedOnce?: boolean;
+  collectionStatus?: CollectionStatus;
   support?: string;
   platform: string;
   platforms?: string[];

@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import type { Game, GamePriority, GameStatus } from "./types";
+import type { CollectionStatus, Game, GamePriority, GameStatus } from "./types";
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
 const supabasePublishableKey = (import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY ||
@@ -16,6 +16,7 @@ export type GameRow = {
   title: string;
   status: GameStatus;
   completed_once: boolean | null;
+  collection_status: CollectionStatus | null;
   support: string | null;
   platform: string;
   platforms: string[] | null;
@@ -39,6 +40,7 @@ export function fromGameRow(row: GameRow): Game {
     title: row.title,
     status: row.status,
     completedOnce: Boolean(row.completed_once),
+    collectionStatus: row.collection_status ?? "none",
     support: normalizeOptionalValue(row.support),
     platform: row.platform,
     platforms: row.platforms ?? [],

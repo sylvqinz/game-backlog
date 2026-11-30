@@ -21,6 +21,9 @@ const rows = games.map((game) => ({
   title: game.title,
   status: game.status,
   completed_once: Boolean(game.completedOnce || game.status === "done"),
+  collection_status: ["wanted", "owned"].includes(game.collectionStatus)
+    ? game.collectionStatus
+    : "none",
   support: game.support || game.platforms?.[0] || game.platform,
   platform: game.platforms?.[0] || game.platform,
   platforms: game.platforms?.length ? game.platforms : [game.platform],

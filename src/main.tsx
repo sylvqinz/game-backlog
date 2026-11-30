@@ -1,4 +1,12 @@
-import { StrictMode, useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  StrictMode,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+  type KeyboardEvent as ReactKeyboardEvent,
+} from "react";
 import { createRoot } from "react-dom/client";
 import {
   CalendarDays,
@@ -8,15 +16,17 @@ import {
   Download,
   ExternalLink,
   Gamepad2,
+  PackageCheck,
   Plus,
   Save,
   Search,
+  ShoppingCart,
   Trash2,
   Trophy,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
-import type { Game, GameStatus } from "./types";
+import type { CollectionStatus, Game, GameStatus } from "./types";
 import { fromGameRow, isSupabaseConfigured, supabase, type GameRow } from "./supabase";
 import "./styles.css";
 
@@ -44,11 +54,17 @@ const allStatuses: Array<GameStatus | "all"> = [
   "done",
 ];
 
-const supportOptions = ["PC", "Switch", "PS1", "PS2", "PSP", "GameCube", "GBA"];
+const supportOptions = ["PC", "Switch", "PS1", "PS2", "PS3", "PSP", "GameCube", "GBA"];
 const deviceOptions = ["PC", "Switch", "Retroid Pocket Flip 2", "Retroid Pocket 6"];
 const deviceAliases: Record<string, string> = {
   "FLIP 2": "Retroid Pocket Flip 2",
   RP6: "Retroid Pocket 6",
+};
+
+const collectionLabels: Record<CollectionStatus, string> = {
+  none: "Non concerné",
+  wanted: "À acheter",
+  owned: "Possédé",
 };
 
 type RawgPreview = {
@@ -65,6 +81,9 @@ function App() {
   const [activeStatus, setActiveStatus] = useState<GameStatus | "all">("all");
   const [query, setQuery] = useState("");
   const [platform, setPlatform] = useState("all");
+  const [collectionFilter, setCollectionFilter] = useState<
+    CollectionStatus | "all"
+  >("all");
   const [selectedGame, setSelectedGame] = useState<Game | null>(null);
   const [loadError, setLoadError] = useState(false);
   const [userEmail, setUserEmail] = useState<string | null>(null);
@@ -161,6 +180,8 @@ function App() {
 
     return games.filter((game) => {
       const matchesStatus = matchesGameStatusFilter(game, activeStatus);
+      const matchesCollectionFilter =
+        collectionFilter === "all" || game.collectionStatus === collectionFilter;
       const matchesPlatform =
         platform === "all" ||
         getGameSupport(game) === platform ||
@@ -173,14 +194,21 @@ function App() {
         game.publisher,
         game.personalNote,
         hasBeenCompleted(game) ? "terminé déjà terminé fini completed" : "",
+        game.collectionStatus === "wanted" ? "à collectionner rechercher" : "",
+        game.collectionStatus === "owned" ? "en collection possédé" : "",
         ...game.genres,
       ]
         .join(" ")
         .toLowerCase();
 
-      return matchesStatus && matchesPlatform && searchable.includes(normalizedQuery);
+      return (
+        matchesStatus &&
+        matchesCollectionFilter &&
+        matchesPlatform &&
+        searchable.includes(normalizedQuery)
+      );
     });
-  }, [activeStatus, games, platform, query]);
+  }, [activeStatus, collectionFilter, games, platform, query]);
 
   const stats = useMemo(
     () => ({
@@ -194,6 +222,9 @@ function App() {
   );
   const isAdminRoute = route === "admin";
   const canManageGames = isAdminRoute && (!isSupabaseConfigured || Boolean(userEmail));
+  const collectionFilterLabel =
+    collectionFilter === "all" ? "Toutes" : collectionLabels[collectionFilter];
+  const platformFilterLabel = platform === "all" ? "Tous" : platform;
 
   async function loadSupabaseGames() {
     if (!supabase) {
@@ -221,6 +252,7 @@ function App() {
     gameDevices: string[],
     status: GameStatus,
     completedOnce: boolean,
+    collectionStatus: CollectionStatus,
   ) {
     const nextCompletedOnce = status === "done" || completedOnce;
     const nextActiveStatus = nextCompletedOnce ? "done" : status;
@@ -236,6 +268,7 @@ function App() {
           platforms: gameDevices,
           status,
           completedOnce: nextCompletedOnce,
+          collectionStatus,
         },
       });
 
@@ -277,6 +310,7 @@ function App() {
       title,
       status,
       completedOnce: nextCompletedOnce,
+      collectionStatus,
       support,
       platform: gameDevices[0] || support || "Non défini",
       platforms: gameDevices,
@@ -334,7 +368,7 @@ function App() {
 
       if (error) {
         setStatusMessage(error.message);
-        return;
+        return false;
       }
 
       setBaseGames((currentGames) =>
@@ -344,7 +378,7 @@ function App() {
         currentGame?.id === updatedGame.id ? updatedGame : currentGame,
       );
       setStatusMessage("Jeu mis à jour.");
-      return;
+      return true;
     }
 
     setLocalGames((currentGames) =>
@@ -356,6 +390,7 @@ function App() {
     setSelectedGame((currentGame) =>
       currentGame?.id === updatedGame.id ? updatedGame : currentGame,
     );
+    return true;
   }
 
   function exportGames() {
@@ -505,9 +540,29 @@ function App() {
           ))}
         </div>
 
+        <label className="select-field collection-select">
+          <span>Collection</span>
+          <select
+            value={collectionFilter}
+            style={{ width: `${Math.max(8, collectionFilterLabel.length + 2)}ch` }}
+            onChange={(event) =>
+              setCollectionFilter(event.target.value as CollectionStatus | "all")
+            }
+          >
+            <option value="all">Toutes</option>
+            <option value="wanted">À acheter</option>
+            <option value="owned">Possédé</option>
+            <option value="none">Non concerné</option>
+          </select>
+        </label>
+
         <label className="select-field">
           <span>Support</span>
-          <select value={platform} onChange={(event) => setPlatform(event.target.value)}>
+          <select
+            value={platform}
+            style={{ width: `${Math.max(6, platformFilterLabel.length + 2)}ch` }}
+            onChange={(event) => setPlatform(event.target.value)}
+          >
             {deviceFilters.map((platformName) => (
               <option key={platformName} value={platformName}>
                 {platformName === "all" ? "Tous" : platformName}
@@ -645,12 +700,14 @@ function AddGameForm({
     platforms: string[],
     status: GameStatus,
     completedOnce: boolean,
+    collectionStatus: CollectionStatus,
   ) => Promise<boolean>;
 }) {
   const [title, setTitle] = useState("");
   const [support, setSupport] = useState("");
   const [status, setStatus] = useState<GameStatus>("todo");
   const [completedOnce, setCompletedOnce] = useState(false);
+  const [collectionStatus, setCollectionStatus] = useState<CollectionStatus>("none");
   const [selectedPlatforms, setSelectedPlatforms] = useState<string[]>([]);
   const isCompletedOnceChecked = status === "done" || completedOnce;
 
@@ -670,12 +727,14 @@ function AddGameForm({
       platforms,
       status,
       isCompletedOnceChecked,
+      collectionStatus,
     );
 
     if (wasAdded) {
       setTitle("");
       setStatus("todo");
       setCompletedOnce(false);
+      setCollectionStatus("none");
     }
   }
 
@@ -739,6 +798,22 @@ function AddGameForm({
           }}
         />
         <span>Déjà terminé</span>
+      </label>
+      <label>
+        <span>Collection</span>
+        <select
+          value={collectionStatus}
+          disabled={isDisabled || isSubmitting}
+          onChange={(event) =>
+            setCollectionStatus(event.target.value as CollectionStatus)
+          }
+        >
+          {Object.entries(collectionLabels).map(([value, label]) => (
+            <option key={value} value={value}>
+              {label}
+            </option>
+          ))}
+        </select>
       </label>
       <PlatformPicker
         disabled={isDisabled || isSubmitting}
@@ -821,11 +896,35 @@ function GameCard({
               <StatusIcon size={15} aria-hidden="true" />
               {statusLabel}
             </span>
-            {game.status === "todo" && hasBeenCompleted(game) ? (
-              <span className="completion-trophy">
-                <CheckCircle2 size={18} aria-label="Déjà terminé" />
-              </span>
-            ) : null}
+            <div className="game-card-status-icons">
+              {game.status === "todo" && hasBeenCompleted(game) ? (
+                <span className="completion-trophy">
+                  <CheckCircle2 size={18} aria-label="Déjà terminé" />
+                </span>
+              ) : null}
+              {game.collectionStatus && game.collectionStatus !== "none" ? (
+                game.collectionStatus === "owned" ? (
+                  <span
+                    className="collection-tag owned"
+                    title={collectionLabels.owned}
+                    aria-label={collectionLabels.owned}
+                  >
+                    <PackageCheck size={15} aria-hidden="true" />
+                  </span>
+                ) : (
+                  <a
+                    className="collection-tag wanted"
+                    href={getVintedSearchUrl(game)}
+                    target="_blank"
+                    rel="noreferrer"
+                    title="Rechercher sur Vinted"
+                    aria-label={`Rechercher ${game.title} sur Vinted`}
+                  >
+                    <ShoppingCart size={15} aria-hidden="true" />
+                  </a>
+                )
+              ) : null}
+            </div>
           </div>
           <h2>{game.title}</h2>
           <p>{game.description}</p>
@@ -854,7 +953,7 @@ function GameDialog({
   onClose: () => void;
   onDelete: () => void;
   onFindCovers: (title: string) => Promise<RawgPreview | null>;
-  onSave: (game: Game) => Promise<void>;
+  onSave: (game: Game) => Promise<boolean>;
 }) {
   const StatusIcon = statusIcons[game.status];
   const statusLabel = getDisplayStatusLabel(game);
@@ -865,11 +964,31 @@ function GameDialog({
   }));
   const [coverPreview, setCoverPreview] = useState<RawgPreview | null>(null);
   const [isSearchingCovers, setIsSearchingCovers] = useState(false);
+  const [isAutoSaving, setIsAutoSaving] = useState(false);
+  const lastSavedSnapshot = useRef("");
 
   useEffect(() => {
-    setDraft({ ...game, platforms: getGameDevices(game), support: getGameSupport(game) });
+    const nextDraft = {
+      ...game,
+      platforms: getGameDevices(game),
+      support: getGameSupport(game),
+    };
+    setDraft(nextDraft);
+    lastSavedSnapshot.current = getGameEditSnapshot(nextDraft);
     setCoverPreview(null);
-  }, [game]);
+  }, [game.id]);
+
+  useEffect(() => {
+    if (!canEdit || getGameEditSnapshot(draft) === lastSavedSnapshot.current) {
+      return;
+    }
+
+    const saveTimer = window.setTimeout(() => {
+      void persistDraft(draft);
+    }, 700);
+
+    return () => window.clearTimeout(saveTimer);
+  }, [canEdit, draft]);
 
   async function searchCovers() {
     setIsSearchingCovers(true);
@@ -878,22 +997,70 @@ function GameDialog({
     setIsSearchingCovers(false);
   }
 
-  function saveChanges(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const devices = normalizePlatforms(draft.platforms || []);
-    const support = getGameSupport(draft);
+  function normalizeDraft(nextDraft: Game) {
+    const devices = normalizePlatforms(nextDraft.platforms || []);
+    const support = getGameSupport(nextDraft);
 
-    void onSave({
-      ...draft,
+    return {
+      ...nextDraft,
       support,
       platform: devices[0] || support || "Non défini",
       platforms: devices,
-      completedOnce: draft.status === "done" || draft.completedOnce,
-    });
+      completedOnce: nextDraft.status === "done" || nextDraft.completedOnce,
+    };
+  }
+
+  async function persistDraft(nextDraft: Game) {
+    const normalizedDraft = normalizeDraft(nextDraft);
+    const snapshot = getGameEditSnapshot(normalizedDraft);
+
+    if (snapshot === lastSavedSnapshot.current) {
+      return;
+    }
+
+    setIsAutoSaving(true);
+    const wasSaved = await onSave(normalizedDraft);
+    setIsAutoSaving(false);
+
+    if (wasSaved) {
+      lastSavedSnapshot.current = snapshot;
+    }
+  }
+
+  function saveChanges(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    void persistDraft(draft);
+  }
+
+  async function closeDialog() {
+    await persistDraft(draft);
+    onClose();
+  }
+
+  function saveWithKeyboard(event: ReactKeyboardEvent<HTMLFormElement>) {
+    if (event.key !== "Enter" || event.nativeEvent.isComposing) {
+      return;
+    }
+
+    const isTextarea = event.target instanceof HTMLTextAreaElement;
+    if (isTextarea && !event.ctrlKey && !event.metaKey) {
+      return;
+    }
+
+    if (event.target instanceof HTMLButtonElement) {
+      return;
+    }
+
+    event.preventDefault();
+    event.currentTarget.requestSubmit();
   }
 
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
+    <div
+      className="dialog-backdrop"
+      role="presentation"
+      onMouseDown={() => void closeDialog()}
+    >
       <section
         className="dialog"
         role="dialog"
@@ -901,7 +1068,11 @@ function GameDialog({
         aria-labelledby="dialog-title"
         onMouseDown={(event) => event.stopPropagation()}
       >
-        <button className="icon-button close-button" type="button" onClick={onClose}>
+        <button
+          className="icon-button close-button"
+          type="button"
+          onClick={() => void closeDialog()}
+        >
           <XCircle size={22} aria-label="Fermer" />
         </button>
         <img className="dialog-cover" src={canEdit ? draft.cover : game.cover} alt="" />
@@ -920,7 +1091,11 @@ function GameDialog({
           <p>{game.description}</p>
 
           {canEdit ? (
-            <form className="edit-form" onSubmit={saveChanges}>
+            <form
+              className="edit-form"
+              onSubmit={saveChanges}
+              onKeyDown={saveWithKeyboard}
+            >
               <div className="edit-grid">
                 <label>
                   <span>Titre</span>
@@ -982,6 +1157,24 @@ function GameDialog({
                 />
                 <span>Déjà terminé</span>
               </label>
+              <label className="collection-field">
+                <span>Collection</span>
+                <select
+                  value={draft.collectionStatus || "none"}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      collectionStatus: event.target.value as CollectionStatus,
+                    })
+                  }
+                >
+                  {Object.entries(collectionLabels).map(([value, label]) => (
+                    <option key={value} value={value}>
+                      {label}
+                    </option>
+                  ))}
+                </select>
+              </label>
               <label className="note-field">
                 <span>Note</span>
                 <textarea
@@ -1020,7 +1213,7 @@ function GameDialog({
               ) : null}
               <button className="save-dialog-button" type="submit">
                 <Save size={18} aria-hidden="true" />
-                Enregistrer
+                {isAutoSaving ? "Enregistrement..." : "Enregistrer"}
               </button>
             </form>
           ) : (
@@ -1219,6 +1412,7 @@ function toGameUpdateRow(game: Game) {
     status: game.status,
     title: game.title,
     completed_once: hasBeenCompleted(game),
+    collection_status: game.collectionStatus || "none",
     support,
     platform: devices[0] || support || "Non défini",
     platforms: devices,
@@ -1227,8 +1421,17 @@ function toGameUpdateRow(game: Game) {
   };
 }
 
+function getGameEditSnapshot(game: Game) {
+  return JSON.stringify(toGameUpdateRow(game));
+}
+
 function hasBeenCompleted(game: Game) {
   return Boolean(game.completedOnce || game.status === "done");
+}
+
+function getVintedSearchUrl(game: Game) {
+  const searchTerms = [game.title, getGameSupport(game)].filter(Boolean).join(" ");
+  return `https://www.vinted.fr/catalog?search_text=${encodeURIComponent(searchTerms)}`;
 }
 
 function slugify(value: string) {

@@ -3,6 +3,8 @@ create table if not exists public.games (
   title text not null,
   status text not null check (status in ('todo', 'playing', 'done')),
   completed_once boolean not null default false,
+  collection_status text not null default 'none'
+    check (collection_status in ('none', 'wanted', 'owned')),
   support text not null default '',
   platform text not null,
   platforms text[] not null default '{}',
@@ -23,6 +25,10 @@ create table if not exists public.games (
 alter table public.games add column if not exists platforms text[] not null default '{}';
 update public.games set platforms = array[platform] where platforms = '{}';
 alter table public.games add column if not exists completed_once boolean not null default false;
+alter table public.games add column if not exists collection_status text not null default 'none';
+alter table public.games drop constraint if exists games_collection_status_check;
+alter table public.games add constraint games_collection_status_check
+check (collection_status in ('none', 'wanted', 'owned'));
 update public.games set completed_once = true where status in ('done', 'replay');
 alter table public.games add column if not exists support text not null default '';
 update public.games set support = platform where support = '';
